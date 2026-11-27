@@ -1,0 +1,730 @@
+:root {
+  --bg: #fbfbfa;
+  --bg-sidebar: #f4f4f2;
+  --bg-hover: #ebebe8;
+  --bg-active: #e3e3df;
+  --bg-code: #f1f1ee;
+  --bg-elev: #ffffff;
+  --border: #e4e4e0;
+  --text: #2a2a28;
+  --text-soft: #5c5c58;
+  --muted: #a3a39d;
+  --accent: #2f6bd8;
+  --accent-soft: rgba(47, 107, 216, 0.12);
+  --danger: #d0463b;
+  --syn-keyword: #b0306f;
+  --syn-string: #3a7f2e;
+  --syn-number: #b5620f;
+  --syn-func: #2f6bd8;
+  --syn-type: #7a49c2;
+  --syn-prop: #1d7c84;
+  --shadow: 0 8px 30px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08);
+  --font: -apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Segoe UI', 'Yu Gothic UI', Meiryo, sans-serif;
+  --font-mono: 'SF Mono', ui-monospace, Menlo, Consolas, 'Hiragino Kaku Gothic ProN', 'Noto Sans Mono CJK JP', monospace;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1b1b1d;
+    --bg-sidebar: #212124;
+    --bg-hover: #2b2b2f;
+    --bg-active: #333338;
+    --bg-code: #26262a;
+    --bg-elev: #2a2a2e;
+    --border: #333337;
+    --text: #e4e4e2;
+    --text-soft: #b4b4b0;
+    --muted: #707070;
+    --accent: #79a6f6;
+    --accent-soft: rgba(121, 166, 246, 0.16);
+    --danger: #ef7468;
+    --syn-keyword: #f28fb8;
+    --syn-string: #9fd28a;
+    --syn-number: #f0b36e;
+    --syn-func: #79a6f6;
+    --syn-type: #c4a3f5;
+    --syn-prop: #7fd3da;
+    --shadow: 0 8px 30px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.4);
+    color-scheme: dark;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+button {
+  font: inherit;
+  color: inherit;
+}
+
+#app {
+  display: flex;
+  height: 100vh;
+  height: 100dvh;
+}
+
+/* ---------- サイドバー ---------- */
+#sidebar {
+  width: 240px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-sidebar);
+  border-right: 1px solid var(--border);
+  transition: margin-left 0.18s ease;
+}
+@media (min-width: 721px) {
+  .sidebar-hidden #sidebar {
+    margin-left: -240px;
+  }
+}
+#file-list {
+  list-style: none;
+  margin: 0;
+  padding: 8px;
+  flex: 1;
+  overflow-y: auto;
+}
+#file-list li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px 0 10px;
+  height: 32px;
+  border-radius: 6px;
+  font-size: 14px;
+  cursor: pointer;
+  color: var(--text-soft);
+  user-select: none;
+}
+#file-list li:hover {
+  background: var(--bg-hover);
+}
+#file-list li.active {
+  background: var(--bg-active);
+  color: var(--text);
+  font-weight: 500;
+}
+#file-list .name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#file-list .delete {
+  opacity: 0;
+  width: 26px;
+  height: 26px;
+}
+#file-list li:hover .delete {
+  opacity: 0.6;
+}
+#file-list .delete:hover {
+  opacity: 1;
+  color: var(--danger);
+}
+.sidebar-footer {
+  padding: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.icon-btn,
+.text-btn,
+.pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: none;
+  background: none;
+  border-radius: 6px;
+  cursor: pointer;
+  color: var(--text-soft);
+}
+.icon-btn {
+  width: 32px;
+  height: 32px;
+  flex: none;
+}
+.text-btn {
+  height: 30px;
+  padding: 0 8px;
+  font-size: 13px;
+  width: 100%;
+  justify-content: flex-start;
+}
+.icon-btn:hover,
+.text-btn:hover,
+.pill-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.pill-btn {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+.pill-btn.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+/* ---------- メイン ---------- */
+#main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+#topbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 48px;
+  padding: 0 10px;
+  flex: none;
+}
+#file-name {
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text);
+  padding: 4px 8px;
+  border-radius: 6px;
+  min-width: 60px;
+  width: 280px;
+  max-width: 40vw;
+  outline: none;
+}
+#file-name:hover {
+  background: var(--bg-hover);
+}
+#file-name:focus {
+  background: var(--bg-elev);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+#status {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.spacer {
+  flex: 1;
+}
+#editor {
+  flex: 1;
+  min-height: 0;
+}
+
+/* ---------- エディタ ---------- */
+#editor .cm-editor {
+  height: 100%;
+  font-size: 16px;
+  background: var(--bg);
+  color: var(--text);
+}
+#editor .cm-editor.cm-focused {
+  outline: none;
+}
+#editor .cm-scroller {
+  font-family: var(--font);
+  line-height: 1.75;
+}
+#editor .cm-content {
+  max-width: 46em;
+  margin: 0 auto;
+  padding: 24px 32px 40vh;
+  caret-color: var(--text);
+}
+#editor .cm-line {
+  padding: 0 2px;
+}
+#editor .cm-cursor {
+  border-left-color: var(--text);
+  border-left-width: 2px;
+}
+#editor .cm-selectionBackground,
+#editor .cm-focused .cm-selectionBackground {
+  background: var(--accent-soft) !important;
+}
+#editor .cm-placeholder {
+  color: var(--muted);
+}
+
+/* 見出し */
+.cm-md-h {
+  font-weight: 700;
+  line-height: 1.4;
+}
+.cm-md-h1 {
+  font-size: 1.85em;
+  padding-top: 0.6em !important;
+  padding-bottom: 0.1em !important;
+}
+.cm-md-h2 {
+  font-size: 1.45em;
+  padding-top: 0.55em !important;
+}
+.cm-md-h3 {
+  font-size: 1.2em;
+  padding-top: 0.45em !important;
+}
+.cm-md-h4 {
+  font-size: 1.05em;
+  padding-top: 0.3em !important;
+}
+.cm-md-h5,
+.cm-md-h6 {
+  font-size: 1em;
+  color: var(--text-soft);
+}
+.cm-md-setext-mark {
+  color: var(--muted);
+  font-size: 0.8em;
+}
+
+/* インライン */
+.cm-md-strong {
+  font-weight: 700;
+}
+.cm-md-em {
+  font-style: italic;
+}
+.cm-md-strike {
+  text-decoration: line-through;
+  color: var(--text-soft);
+}
+.cm-md-code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  background: var(--bg-code);
+  border-radius: 4px;
+  padding: 0.1em 0.3em;
+}
+.cm-md-link {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  text-underline-offset: 3px;
+  cursor: text;
+}
+.cm-md-link:hover {
+  text-decoration-color: var(--accent);
+}
+
+/* 引用 */
+.cm-md-quote {
+  border-left: 3px solid var(--border);
+  padding-left: 14px !important;
+  color: var(--text-soft);
+}
+
+/* リスト */
+.cm-md-bullet {
+  color: var(--muted);
+  display: inline-block;
+  width: 0.6em;
+  text-align: center;
+  font-weight: 700;
+}
+.cm-md-listmark {
+  color: var(--muted);
+}
+.cm-md-checkbox {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: 0.25em;
+  vertical-align: -0.15em;
+  border: 1.5px solid var(--muted);
+  border-radius: 4px;
+  cursor: pointer;
+  position: relative;
+}
+.cm-md-checkbox.checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.cm-md-checkbox.checked::after {
+  content: '';
+  position: absolute;
+  left: 0.3em;
+  top: 0.08em;
+  width: 0.25em;
+  height: 0.5em;
+  border: solid #fff;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.cm-md-task-done {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+/* コードブロック */
+.cm-md-codeblock {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  background: var(--bg-code);
+  padding-left: 14px !important;
+  padding-right: 14px !important;
+  line-height: 1.6;
+}
+.cm-md-codeblock-begin {
+  border-top-left-radius: 6px;
+  border-top-right-radius: 6px;
+  padding-top: 4px !important;
+}
+.cm-md-codeblock-end {
+  border-bottom-left-radius: 6px;
+  border-bottom-right-radius: 6px;
+  padding-bottom: 4px !important;
+}
+
+/* 区切り線 */
+.cm-md-hr {
+  display: inline-block;
+  width: 100%;
+  height: 1px;
+  background: var(--border);
+  vertical-align: middle;
+}
+
+/* 画像 */
+.cm-md-image {
+  max-width: 100%;
+  border-radius: 6px;
+  vertical-align: middle;
+}
+.cm-md-image-missing {
+  color: var(--muted);
+  font-size: 0.9em;
+}
+
+/* 数式 */
+.cm-md-math-inline {
+  padding: 0 1px;
+  cursor: text;
+}
+.cm-md-math-block,
+.cm-md-math-preview {
+  padding: 6px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  cursor: text;
+}
+.cm-md-math-block .katex-display,
+.cm-md-math-preview .katex-display {
+  margin: 0.4em 0;
+}
+.cm-md-math-preview {
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  margin: 4px 0 8px;
+  cursor: default;
+}
+.cm-md-math-src {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  color: var(--syn-type);
+}
+.math-error {
+  color: var(--danger);
+  font-size: 0.85em;
+}
+
+/* 表 */
+.cm-md-table-widget {
+  overflow-x: auto;
+  padding: 6px 0;
+}
+.cm-md-table-widget table {
+  border-collapse: collapse;
+  font-size: 0.95em;
+  line-height: 1.55;
+}
+.cm-md-table-widget th,
+.cm-md-table-widget td {
+  border: 1px solid var(--border);
+  padding: 5px 12px;
+  min-width: 3em;
+  cursor: text;
+}
+.cm-md-table-widget th {
+  background: var(--bg-sidebar);
+  font-weight: 600;
+  text-align: left;
+}
+.cm-md-table-widget td:hover,
+.cm-md-table-widget th:hover {
+  background: var(--accent-soft);
+}
+.cm-md-table-widget code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  background: var(--bg-code);
+  border-radius: 4px;
+  padding: 0.1em 0.3em;
+}
+.cm-md-table-widget a {
+  color: var(--accent);
+}
+.cm-md-table-src {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  line-height: 1.7;
+}
+.cm-md-wide {
+  /* 全角 1 文字 (≈1em) を等幅 2 文字分 (2ch) にそろえる */
+  letter-spacing: calc(2ch - 1em);
+}
+
+#editor .cm-tooltip.cm-tooltip {
+  border: 1px solid var(--border);
+  background: var(--bg-elev);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+  color: var(--text);
+}
+.cm-table-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  font-size: 12px;
+  user-select: none;
+}
+.cm-table-toolbar button {
+  border: none;
+  background: none;
+  border-radius: 5px;
+  height: 26px;
+  min-width: 28px;
+  padding: 0 6px;
+  cursor: pointer;
+  color: var(--text-soft);
+  font-size: 12px;
+}
+.cm-table-toolbar button:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.cm-table-toolbar button.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.cm-table-toolbar .sep {
+  width: 1px;
+  height: 16px;
+  background: var(--border);
+  margin: 0 4px;
+}
+.cm-table-toolbar .hint {
+  color: var(--muted);
+  padding: 0 6px 0 8px;
+  white-space: nowrap;
+}
+
+/* 検索パネル・Vim ステータス */
+#editor .cm-panels {
+  background: var(--bg-sidebar);
+  color: var(--text);
+  border-color: var(--border);
+}
+#editor .cm-panels input,
+#editor .cm-panels button {
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+}
+#editor .cm-textfield {
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+#editor .cm-button {
+  background: var(--bg-elev);
+  background-image: none;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+#editor .cm-vim-panel {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  padding: 2px 10px;
+}
+#editor .cm-vim-panel input {
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-mono);
+}
+#editor .cm-fat-cursor {
+  background: color-mix(in srgb, var(--accent) 55%, transparent) !important;
+  color: var(--bg) !important;
+}
+#editor:not(:focus-within) .cm-fat-cursor {
+  background: none !important;
+  outline: 1px solid var(--accent) !important;
+  color: inherit !important;
+}
+
+/* ---------- ポップアップ・モーダル ---------- */
+.popup {
+  position: fixed;
+  z-index: 50;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+  padding: 10px;
+}
+.table-picker .label {
+  font-size: 12px;
+  color: var(--text-soft);
+  margin-bottom: 8px;
+}
+.table-picker .grid {
+  display: grid;
+  gap: 3px;
+}
+.table-picker .cell {
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  cursor: pointer;
+}
+.table-picker .cell.on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(0, 0, 0, 0.25);
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 12vh 16px 16px;
+}
+.modal {
+  width: 100%;
+  max-width: 560px;
+  max-height: 76vh;
+  overflow-y: auto;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+.modal.help {
+  padding: 8px 24px 20px;
+  font-size: 14px;
+  line-height: 1.7;
+}
+.modal.help h2 {
+  font-size: 15px;
+  margin: 18px 0 8px;
+}
+.modal.help p {
+  margin: 0;
+  color: var(--text-soft);
+}
+.help-table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.help-table td {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+}
+.help-table td:first-child {
+  width: 44%;
+}
+kbd,
+.modal code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  background: var(--bg-code);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+.modal code {
+  border: none;
+}
+.switcher-input {
+  width: 100%;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  background: none;
+  padding: 14px 16px;
+  font: inherit;
+  font-size: 15px;
+  color: var(--text);
+  outline: none;
+}
+.switcher-list {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+}
+.switcher-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 14px;
+  cursor: pointer;
+  color: var(--text-soft);
+}
+.switcher-list li.active {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.switcher-list li.create {
+  color: var(--accent);
+}
+
+@media (max-width: 720px) {
+  /* 狭い画面ではふだんは隠し、☰ で開いたときだけ本文の上に重ねる */
+  #sidebar {
+    position: fixed;
+    z-index: 40;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    transform: translateX(-100%);
+    transition: transform 0.18s ease;
+  }
+  .sidebar-open #sidebar {
+    transform: none;
+    box-shadow: var(--shadow);
+  }
+  #editor .cm-content {
+    padding: 16px 16px 40vh;
+  }
+  .cm-table-toolbar .hint {
+    display: none;
+  }
+}

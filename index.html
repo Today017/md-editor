@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Markdown Notes</title>
+  </head>
+  <body>
+    <div id="app">
+      <aside id="sidebar">
+        <ul id="file-list"></ul>
+        <div class="sidebar-footer">
+          <button id="new-file" class="text-btn" title="新規ファイル (⌘⌥N / Ctrl+Alt+N)"></button>
+          <button id="import-file" class="text-btn" title=".md ファイルを読み込む"></button>
+          <input id="import-input" type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" multiple hidden />
+        </div>
+      </aside>
+      <main id="main">
+        <header id="topbar">
+          <button id="toggle-sidebar" class="icon-btn" title="サイドバー (⌘\ / Ctrl+\)"></button>
+          <input id="file-name" spellcheck="false" autocomplete="off" />
+          <span id="status"></span>
+          <div class="spacer"></div>
+          <button id="insert-table" class="icon-btn" title="表を挿入"></button>
+          <button id="toggle-vim" class="pill-btn" title="Vim モードの切り替え">Vim</button>
+          <button id="export-file" class="icon-btn" title=".md としてダウンロード"></button>
+          <button id="show-help" class="icon-btn" title="ヘルプ"></button>
+        </header>
+        <div id="editor"></div>
+      </main>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
