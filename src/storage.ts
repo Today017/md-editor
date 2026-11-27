@@ -55,14 +55,17 @@ export function requestPersistence() {
 
 // ---- 設定（localStorage） ----
 
+export type Theme = 'auto' | 'light' | 'dark';
+
 export interface Settings {
+  theme: Theme;
   vim: boolean;
   sidebar: boolean;
   lastFileId: string | null;
 }
 
 const SETTINGS_KEY = 'md-editor:settings';
-const defaults: Settings = { vim: false, sidebar: true, lastFileId: null };
+const defaults: Settings = { theme: 'auto', vim: false, sidebar: true, lastFileId: null };
 
 export function loadSettings(): Settings {
   try {

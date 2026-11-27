@@ -24,8 +24,32 @@
   color-scheme: light;
 }
 
+/* ダーク: 「自動」なら OS の設定に従い、ボタンで選んだ場合はそれを優先する */
+:root[data-theme='dark'] {
+  --bg: #1b1b1d;
+  --bg-sidebar: #212124;
+  --bg-hover: #2b2b2f;
+  --bg-active: #333338;
+  --bg-code: #26262a;
+  --bg-elev: #2a2a2e;
+  --border: #333337;
+  --text: #e4e4e2;
+  --text-soft: #b4b4b0;
+  --muted: #707070;
+  --accent: #79a6f6;
+  --accent-soft: rgba(121, 166, 246, 0.16);
+  --danger: #ef7468;
+  --syn-keyword: #f28fb8;
+  --syn-string: #9fd28a;
+  --syn-number: #f0b36e;
+  --syn-func: #79a6f6;
+  --syn-type: #c4a3f5;
+  --syn-prop: #7fd3da;
+  --shadow: 0 8px 30px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.4);
+  color-scheme: dark;
+}
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     --bg: #1b1b1d;
     --bg-sidebar: #212124;
     --bg-hover: #2b2b2f;

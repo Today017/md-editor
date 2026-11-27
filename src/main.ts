@@ -235,6 +235,24 @@ nameInput.addEventListener('keydown', (e) => {
 });
 nameInput.addEventListener('blur', () => current && renameFile(current, nameInput.value));
 
+const themeBtn = $('toggle-theme');
+const THEME_ORDER = ['auto', 'light', 'dark'] as const;
+const THEME_LABEL = { auto: '自動（OS の設定に合わせる）', light: 'ライト', dark: 'ダーク' };
+function applyTheme() {
+  const root = document.documentElement;
+  if (settings.theme === 'auto') delete root.dataset.theme;
+  else root.dataset.theme = settings.theme;
+  themeBtn.innerHTML = icons[settings.theme === 'light' ? 'sun' : settings.theme === 'dark' ? 'moon' : 'auto'];
+  themeBtn.title = `テーマ: ${THEME_LABEL[settings.theme]}（クリックで切り替え）`;
+}
+function cycleTheme() {
+  settings.theme = THEME_ORDER[(THEME_ORDER.indexOf(settings.theme) + 1) % THEME_ORDER.length];
+  saveSettings(settings);
+  applyTheme();
+}
+themeBtn.addEventListener('mousedown', (e) => e.preventDefault()); // エディタのフォーカスを保つ
+themeBtn.addEventListener('click', cycleTheme);
+
 const vimBtn = $('toggle-vim');
 function applyVim() {
   vimBtn.classList.toggle('on', settings.vim);
@@ -471,6 +489,7 @@ window.addEventListener('beforeunload', (e) => {
 
 async function init() {
   applySidebar();
+  applyTheme();
   applyVim();
   requestPersistence();
   try {
