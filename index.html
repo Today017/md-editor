@@ -33,9 +33,13 @@
           <button id="toggle-vim" class="pill-btn" title="Vim モードの切り替え">Vim</button>
           <button id="export-file" class="icon-btn" title=".md としてダウンロード"></button>
           <button id="show-help" class="icon-btn" title="ヘルプ"></button>
+          <button id="toggle-outline" class="icon-btn" title="アウトライン (⌘⇧\ / Ctrl+Shift+\)"></button>
         </header>
         <div id="editor"></div>
       </main>
+      <aside id="outline">
+        <ul id="outline-list"></ul>
+      </aside>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

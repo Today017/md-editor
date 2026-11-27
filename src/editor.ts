@@ -1,5 +1,5 @@
 import { Compartment, EditorSelection, EditorState, Extension } from '@codemirror/state';
-import { EditorView, keymap, drawSelection, dropCursor, placeholder } from '@codemirror/view';
+import { EditorView, ViewUpdate, keymap, drawSelection, dropCursor, placeholder } from '@codemirror/view';
 import { history, historyKeymap, defaultKeymap, indentMore, indentLess } from '@codemirror/commands';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { languages } from '@codemirror/language-data';
@@ -81,6 +81,7 @@ function insertLink(view: EditorView) {
 
 export interface EditorHooks {
   onChange: (state: EditorState) => void;
+  onUpdate?: (update: ViewUpdate) => void;
 }
 
 export function baseExtensions(vimOn: boolean, hooks: EditorHooks): Extension[] {
@@ -112,6 +113,7 @@ export function baseExtensions(vimOn: boolean, hooks: EditorHooks): Extension[] 
     ]),
     EditorView.updateListener.of((u) => {
       if (u.docChanged) hooks.onChange(u.state);
+      hooks.onUpdate?.(u);
     }),
   ];
 }

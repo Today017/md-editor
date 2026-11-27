@@ -8,6 +8,8 @@ import { insertTable } from './table';
 import { listFiles, putFile, removeFile, newId, loadSettings, saveSettings, requestPersistence, type NoteFile } from './storage';
 import { icons } from './icons';
 import { WELCOME, WELCOME_NAME } from './welcome';
+import { extractHeadings, type Heading } from './outline';
+import { syntaxTree } from '@codemirror/language';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -64,6 +66,10 @@ const extensions = () =>
       current.updatedAt = Date.now();
       scheduleSave();
     },
+    onUpdate(u) {
+      if (u.docChanged || syntaxTree(u.state) !== syntaxTree(u.startState)) scheduleOutline();
+      else if (u.geometryChanged || u.viewportChanged) markActiveHeading();
+    },
   });
 
 const view = new EditorView({ parent: $('editor'), state: EditorState.create({ doc: '', extensions: extensions() }) });
@@ -92,6 +98,7 @@ function openFile(f: NoteFile, focus = true) {
   saveSettings(settings);
   closeOverlaySidebar();
   nameInput.value = f.name;
+  renderOutline();
   document.title = `${f.name} – Markdown Notes`;
   renderList();
   if (focus) view.focus();
@@ -220,6 +227,83 @@ document.addEventListener('mousedown', (e) => {
   const t = e.target as HTMLElement;
   if (document.body.classList.contains('sidebar-open') && !t.closest('#sidebar') && !t.closest('#toggle-sidebar')) closeOverlaySidebar();
 });
+
+// ---------- アウトライン（右パネル） ----------
+
+const outlineList = $('outline-list');
+let headings: Heading[] = [];
+let outlineTimer: number | undefined;
+
+function scheduleOutline() {
+  clearTimeout(outlineTimer);
+  outlineTimer = window.setTimeout(renderOutline, 150);
+}
+
+function renderOutline() {
+  headings = extractHeadings(view.state);
+  outlineList.innerHTML = '';
+  if (!headings.length) {
+    const li = document.createElement('li');
+    li.className = 'empty';
+    li.textContent = '見出しがありません';
+    outlineList.appendChild(li);
+    return;
+  }
+  const minLevel = Math.min(...headings.map((h) => h.level));
+  headings.forEach((h, i) => {
+    const li = document.createElement('li');
+    li.textContent = h.text;
+    li.title = h.text;
+    li.dataset.index = String(i);
+    li.className = `lv${h.level}`;
+    li.style.paddingLeft = `${10 + (h.level - minLevel) * 14}px`;
+    li.addEventListener('mousedown', (e) => e.preventDefault());
+    li.addEventListener('click', () => jumpTo(headings[i]));
+    outlineList.appendChild(li);
+  });
+  markActiveHeading();
+}
+
+function jumpTo(h: Heading) {
+  view.dispatch({ selection: { anchor: h.from }, effects: EditorView.scrollIntoView(h.from, { y: 'start', yMargin: 24 }) });
+  view.focus();
+  closeOverlayOutline();
+}
+
+/** 画面の上端付近にある見出しを強調する */
+function markActiveHeading() {
+  if (!headings.length) return;
+  const top = view.lineBlockAtHeight(view.scrollDOM.scrollTop + 40).from;
+  let active = 0;
+  for (let i = 0; i < headings.length; i++) if (headings[i].from <= top) active = i;
+  outlineList.querySelectorAll('li.active').forEach((el) => el.classList.remove('active'));
+  const el = outlineList.querySelector(`li[data-index="${active}"]`);
+  el?.classList.add('active');
+}
+view.scrollDOM.addEventListener('scroll', () => requestAnimationFrame(markActiveHeading), { passive: true });
+
+function applyOutline() {
+  document.body.classList.toggle('outline-hidden', !settings.outline);
+}
+function closeOverlayOutline() {
+  document.body.classList.remove('outline-open');
+}
+function toggleOutline() {
+  if (narrow.matches) {
+    document.body.classList.toggle('outline-open');
+    return;
+  }
+  settings.outline = !settings.outline;
+  saveSettings(settings);
+  applyOutline();
+}
+narrow.addEventListener('change', closeOverlayOutline);
+document.addEventListener('mousedown', (e) => {
+  const t = e.target as HTMLElement;
+  if (document.body.classList.contains('outline-open') && !t.closest('#outline') && !t.closest('#toggle-outline')) closeOverlayOutline();
+});
+$('toggle-outline').innerHTML = icons.outline;
+$('toggle-outline').addEventListener('click', toggleOutline);
 
 // ---------- トップバー ----------
 
@@ -366,6 +450,7 @@ function showHelp() {
         ['Mod+P', 'ファイルを開く / 新規作成'],
         ['Mod+Alt+N', '新しいファイル'],
         ['Mod+\\', 'サイドバーの表示切替'],
+        ['Mod+Shift+\\', 'アウトラインの表示切替'],
         ['Mod+B / Mod+I', '太字 / 斜体'],
         ['Mod+E', 'インラインコード'],
         ['Mod+Shift+X', '取り消し線'],
@@ -464,6 +549,7 @@ window.addEventListener(
     if (key === 's' && !e.shiftKey && !e.altKey) flush();
     else if (key === 'p' && !e.shiftKey && !e.altKey) showSwitcher();
     else if (e.code === 'KeyN' && e.altKey) createFile();
+    else if ((key === '\\' || e.code === 'Backslash') && e.shiftKey) toggleOutline();
     else if (key === '\\' || e.code === 'Backslash') toggleSidebar();
     else handled = false;
     if (handled) {
@@ -489,6 +575,7 @@ window.addEventListener('beforeunload', (e) => {
 
 async function init() {
   applySidebar();
+  applyOutline();
   applyTheme();
   applyVim();
   requestPersistence();

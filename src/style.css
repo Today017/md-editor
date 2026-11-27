@@ -95,6 +95,8 @@ button {
   display: flex;
   height: 100vh;
   height: 100dvh;
+  /* 閉じたサイドバー・アウトラインが画面外にはみ出してスクロールしないように */
+  overflow: hidden;
 }
 
 /* ---------- サイドバー ---------- */
@@ -205,6 +207,56 @@ button {
   background: var(--accent);
   border-color: var(--accent);
   color: #fff;
+}
+
+/* ---------- アウトライン（右パネル） ---------- */
+#outline {
+  width: 220px;
+  flex: none;
+  border-left: 1px solid var(--border);
+  background: var(--bg);
+  overflow-y: auto;
+  transition: margin-right 0.18s ease;
+}
+@media (min-width: 721px) {
+  .outline-hidden #outline {
+    margin-right: -221px;
+  }
+}
+#outline-list {
+  list-style: none;
+  margin: 0;
+  padding: 12px 8px 24px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+#outline-list li {
+  padding: 5px 8px;
+  border-radius: 6px;
+  color: var(--text-soft);
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: none;
+}
+#outline-list li:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+#outline-list li.lv1 {
+  font-weight: 600;
+}
+#outline-list li.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+#outline-list li.empty {
+  color: var(--muted);
+  cursor: default;
+}
+#outline-list li.empty:hover {
+  background: none;
 }
 
 /* ---------- メイン ---------- */
@@ -742,6 +794,19 @@ kbd,
     transition: transform 0.18s ease;
   }
   .sidebar-open #sidebar {
+    transform: none;
+    box-shadow: var(--shadow);
+  }
+  #outline {
+    position: fixed;
+    z-index: 40;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    transform: translateX(100%);
+    transition: transform 0.18s ease;
+  }
+  .outline-open #outline {
     transform: none;
     box-shadow: var(--shadow);
   }
