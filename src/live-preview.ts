@@ -5,7 +5,7 @@ import { Decoration, DecorationSet, EditorView, WidgetType } from '@codemirror/v
 import { syntaxTree } from '@codemirror/language';
 import type { SyntaxNode } from '@lezer/common';
 import { renderMath, renderInline } from './render';
-import { parseTable, cellRangeInLine } from './table';
+import { parseTable, cellRangeInLine, splitPrefix } from './table';
 
 // ---------- ウィジェット ----------
 
@@ -136,9 +136,13 @@ class TableWidget extends WidgetType {
   }
   toDOM(view: EditorView) {
     const lines = this.source.split('\n');
-    const m = parseTable(lines);
+    // 引用記号・字下げを除いた部分を表として読む
+    const m = parseTable(lines.map((l) => splitPrefix(l)[1]));
     const wrap = document.createElement('div');
     wrap.className = 'cm-md-table-widget';
+    const prefix = splitPrefix(lines[0])[0];
+    if (prefix.includes('>')) wrap.classList.add('in-quote');
+    else if (prefix.length) wrap.style.paddingLeft = `${prefix.length}ch`;
     let html = '<table><thead><tr>';
     const cell = (tag: string, text: string, r: number, c: number) => {
       const a = m.aligns[c];
@@ -164,7 +168,8 @@ class TableWidget extends WidgetType {
         const c = Number(td.dataset.c);
         const lineIdx = r === 0 ? 0 : r + 1;
         const line = view.state.doc.line(view.state.doc.lineAt(start).number + lineIdx);
-        anchor = line.from + cellRangeInLine(line.text, c)[1];
+        const [p, body] = splitPrefix(line.text);
+        anchor = line.from + p.length + cellRangeInLine(body, c)[1];
       }
       view.dispatch({ selection: { anchor } });
       view.focus();
@@ -211,7 +216,14 @@ function buildDecorations(state: EditorState): DecorationSet {
     for (let n = first; n <= lastN; n++) fn(doc.line(n), n - first, n === lastN);
   };
 
-  syntaxTree(state).iterate({
+  const tree = syntaxTree(state);
+  /** その行が表の一部か */
+  const inTable = (pos: number) => {
+    for (let n: SyntaxNode | null = tree.resolveInner(doc.lineAt(pos).to, -1); n; n = n.parent) if (n.name === 'Table') return true;
+    return false;
+  };
+
+  tree.iterate({
     enter: (ref) => {
       const name = ref.name;
       const node = ref.node;
@@ -291,7 +303,8 @@ function buildDecorations(state: EditorState): DecorationSet {
           eachLine(node.from, node.to, (l) => decos.push(line('cm-md-quote').range(l.from)));
           return;
         case 'QuoteMark':
-          if (!lineTouched(node.from)) hideWithSpace(node);
+          // 表の行は、編集中に列がずれないよう引用記号を隠さない（表示中は表ごと置き換わる）
+          if (!lineTouched(node.from) && !inTable(node.from)) hideWithSpace(node);
           return;
         case 'ListMark': {
           const list = node.parent?.parent?.name;

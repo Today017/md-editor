@@ -530,6 +530,10 @@ button {
   overflow-x: auto;
   padding: 6px 0;
 }
+.cm-md-table-widget.in-quote {
+  border-left: 3px solid var(--border);
+  padding-left: 14px;
+}
 .cm-md-table-widget table {
   border-collapse: collapse;
   font-size: 0.95em;

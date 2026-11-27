@@ -155,6 +155,19 @@ export function cellRangeInLine(line: string, c: number): [number, number] {
   return [line.length, line.length];
 }
 
+// ---------- 行頭の引用記号・字下げ ----------
+
+const PREFIX_RE = /^[ \t>]*/;
+
+/**
+ * 表の行を「行頭の引用記号・字下げ」と「表の本体」に分ける。
+ * 例: "> | a | b |" → ["> ", "| a | b |"]、"  | a |" → ["  ", "| a |"]
+ */
+export function splitPrefix(line: string): [string, string] {
+  const p = PREFIX_RE.exec(line)![0];
+  return [p, line.slice(p.length)];
+}
+
 // ---------- エディタとの接続 ----------
 
 export interface TableContext {
@@ -163,6 +176,8 @@ export interface TableContext {
   model: TableModel;
   row: number;
   col: number;
+  /** 各行の先頭に付け直す引用記号・字下げ（1 行目のものに揃える） */
+  prefix: string;
 }
 
 export function findTableNode(state: EditorState, pos: number) {
@@ -183,16 +198,38 @@ export function getTableContext(state: EditorState, pos = state.selection.main.h
   const last = doc.lineAt(node.to);
   const lines: string[] = [];
   for (let i = first.number; i <= last.number; i++) lines.push(doc.line(i).text);
-  const model = parseTable(lines);
+  const prefix = splitPrefix(lines[0])[0];
+  const model = parseTable(lines.map((l) => splitPrefix(l)[1]));
   const cur = doc.lineAt(pos);
   const li = cur.number - first.number;
   const row = li <= 1 ? 0 : li - 1;
-  const col = Math.min(Math.max(columnAt(cur.text, pos - cur.from), 0), model.aligns.length - 1);
-  return { from: first.from, to: last.to, model, row, col };
+  const [curPrefix, curBody] = splitPrefix(cur.text);
+  const ch = Math.max(0, pos - cur.from - curPrefix.length);
+  const col = Math.min(Math.max(columnAt(curBody, ch), 0), model.aligns.length - 1);
+  return { from: first.from, to: last.to, model, row, col, prefix };
+}
+
+/** 整形した表の各行に prefix を付ける。cells の位置も prefix の分だけずらす */
+function withPrefix(f: ReturnType<typeof formatTable>, prefix: string) {
+  const text = f.text
+    .split('\n')
+    .map((l) => prefix + l)
+    .join('\n');
+  const cells = f.cells.map((row, r) => {
+    const lineIdx = r === 0 ? 0 : r + 1;
+    const shift = prefix.length * (lineIdx + 1);
+    return row.map(([s, e]) => [s + shift, e + shift] as [number, number]);
+  });
+  return { text, cells };
+}
+
+/** 表のすぐ後ろに空行を挟んで抜けるときに足す文字列（引用・字下げの中にとどまる） */
+function exitSuffix(prefix: string) {
+  return '\n' + prefix.trimEnd() + '\n' + prefix;
 }
 
 function apply(view: EditorView, ctx: TableContext, model: TableModel, r: number, c: number, after = '') {
-  const f = formatTable(model);
+  const f = withPrefix(formatTable(model), ctx.prefix);
   r = Math.max(0, Math.min(r, model.rows.length - 1));
   c = Math.max(0, Math.min(c, model.aligns.length - 1));
   const anchor = ctx.from + f.cells[r][c][1];
@@ -283,7 +320,7 @@ export function runTableOp(view: EditorView, op: TableOp): boolean {
       if (row === lastRow && row > 0 && m.rows[row].every((c) => c === '')) {
         m.rows.pop();
         // 表の直後の行は表の続きとみなされるので、空行を 1 つ挟んでから抜ける
-        apply(view, ctx, m, 0, 0, '\n\n');
+        apply(view, ctx, m, 0, 0, exitSuffix(ctx.prefix));
         return true;
       }
       if (row === lastRow) m.rows.push(emptyRow(n));
@@ -298,24 +335,29 @@ export function insertTable(view: EditorView, bodyRows: number, cols: number) {
     rows: Array.from({ length: bodyRows + 1 }, () => emptyRow(cols)),
     aligns: Array(cols).fill(null),
   };
-  const f = formatTable(m);
   const state = view.state;
   const line = state.doc.lineAt(state.selection.main.head);
-  const next = line.number < state.doc.lines ? state.doc.line(line.number + 1) : null;
-  const needAfter = next && next.text.trim() !== '' ? '\n' : '';
+  // 引用の中で挿入したときは、表の各行にも引用記号を付けて引用内に収める
+  const [quote, rest] = /^ {0,3}>/.test(line.text) ? splitPrefix(line.text) : ['', line.text];
+  const blank = quote.trimEnd(); // 引用内の空行は ">" だけの行
+  const f = withPrefix(formatTable(m), quote);
+  const hasText = (n: number) => n >= 1 && n <= state.doc.lines && splitPrefix(state.doc.line(n).text)[1].trim() !== '';
+  const after = hasText(line.number + 1) ? '\n' + blank : '';
   let from: number;
-  let prefix: string;
-  if (line.text.trim() === '') {
+  let to: number;
+  let before: string;
+  if (rest.trim() === '') {
+    // 空行（または中身のない引用行）なら、その行を表で置き換える
     from = line.from;
-    const prev = line.number > 1 ? state.doc.line(line.number - 1) : null;
-    prefix = prev && prev.text.trim() !== '' ? '\n' : '';
+    to = line.to;
+    before = hasText(line.number - 1) ? blank + '\n' : '';
   } else {
-    from = line.to;
-    prefix = '\n\n';
+    from = to = line.to;
+    before = '\n' + blank + '\n';
   }
   view.dispatch({
-    changes: { from, to: line.text.trim() === '' ? line.to : from, insert: prefix + f.text + needAfter },
-    selection: { anchor: from + prefix.length + f.cells[0][0][0] },
+    changes: { from, to, insert: before + f.text + after },
+    selection: { anchor: from + before.length + f.cells[0][0][0] },
     scrollIntoView: true,
   });
   view.focus();
