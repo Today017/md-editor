@@ -125,8 +125,8 @@ button {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 0 4px 0 10px;
-  height: 32px;
+  padding-right: 2px;
+  height: 30px;
   border-radius: 6px;
   font-size: 14px;
   cursor: pointer;
@@ -141,23 +141,75 @@ button {
   color: var(--text);
   font-weight: 500;
 }
+#file-list .chev,
+#file-list .ic {
+  display: inline-flex;
+  flex: none;
+  color: var(--muted);
+}
+#file-list .chev svg {
+  width: 14px;
+  height: 14px;
+  transform: rotate(90deg);
+  transition: transform 0.12s ease;
+}
+#file-list li.collapsed .chev svg {
+  transform: none;
+}
+#file-list .ic svg {
+  width: 16px;
+  height: 16px;
+}
+/* ファイルのアイコンを、フォルダのアイコンと同じ位置にそろえる */
+#file-list li.file .ic {
+  margin-left: 18px;
+}
+#file-list li.folder .name {
+  color: var(--text);
+}
 #file-list .name {
   flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-#file-list .delete {
+#file-list .rename {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg-elev);
+  border: none;
+  border-radius: 4px;
+  padding: 2px 4px;
+  outline: none;
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+#file-list .more {
   opacity: 0;
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
 }
-#file-list li:hover .delete {
-  opacity: 0.6;
+#file-list li:hover .more {
+  opacity: 0.7;
 }
-#file-list .delete:hover {
+#file-list .more:hover {
   opacity: 1;
-  color: var(--danger);
+}
+@media (hover: none) {
+  #file-list .more {
+    opacity: 0.6;
+  }
+}
+#file-list li.dragging {
+  opacity: 0.45;
+}
+#file-list li.drop-target {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+#file-list.drop-target {
+  box-shadow: inset 0 0 0 2px var(--accent-soft);
 }
 .sidebar-footer {
   padding: 8px;
@@ -273,6 +325,20 @@ button {
   height: 48px;
   padding: 0 10px;
   flex: none;
+}
+#file-path {
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  /* 短いパスは省略せず出し、長いときだけ … で切る */
+  flex-shrink: 0;
+  max-width: 22vw;
+  padding-left: 4px;
+}
+#file-path:empty {
+  display: none;
 }
 #file-name {
   border: none;
@@ -785,6 +851,106 @@ kbd,
 .switcher-list li.create {
   color: var(--accent);
 }
+.switcher-list .name {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.switcher-list .path {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- 右クリックメニュー / 移動先の選択 ---------- */
+.popup.menu {
+  padding: 4px;
+  min-width: 170px;
+}
+.menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: none;
+  background: none;
+  border-radius: 6px;
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+}
+.menu button svg {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+.menu button:hover {
+  background: var(--bg-hover);
+}
+.menu button.danger,
+.menu button.danger svg {
+  color: var(--danger);
+}
+.menu hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 4px 2px;
+}
+.modal.move {
+  max-width: 380px;
+  padding: 16px 12px 12px;
+}
+.modal.move h2 {
+  padding: 0 8px;
+  font-size: 15px;
+  margin: 0 0 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.move-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+.move-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  border-radius: 6px;
+  font-size: 14px;
+  cursor: pointer;
+  color: var(--text);
+}
+.move-list li svg {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+  flex: none;
+}
+.move-list li:hover {
+  background: var(--bg-hover);
+}
+.move-list li.current {
+  cursor: default;
+  color: var(--muted);
+}
+.move-list li.current:hover {
+  background: none;
+}
 
 @media (max-width: 720px) {
   /* 狭い画面ではふだんは隠し、☰ で開いたときだけ本文の上に重ねる */
@@ -818,6 +984,9 @@ kbd,
     padding: 16px 16px 40vh;
   }
   .cm-table-toolbar .hint {
+    display: none;
+  }
+  #file-path {
     display: none;
   }
 }

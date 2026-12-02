@@ -5,7 +5,21 @@ import { EditorView } from '@codemirror/view';
 import { Vim } from '@replit/codemirror-vim';
 import { baseExtensions, vimCompartment, vimExtension } from './editor';
 import { insertTable } from './table';
-import { listFiles, putFile, removeFile, newId, loadSettings, saveSettings, requestPersistence, type NoteFile } from './storage';
+import {
+  listFiles,
+  putFile,
+  removeFile,
+  listFolders,
+  putFolder,
+  removeFolder,
+  newId,
+  loadSettings,
+  saveSettings,
+  requestPersistence,
+  type NoteFile,
+  type Folder,
+} from './storage';
+import { ancestry, childFiles, childFolders, folderPath, parentOf, subtree, uniqueName, type FolderId } from './folders';
 import { icons } from './icons';
 import { WELCOME, WELCOME_NAME } from './welcome';
 import { extractHeadings, type Heading } from './outline';
@@ -17,6 +31,7 @@ const MOD = isMac ? '⌘' : 'Ctrl+';
 
 const settings = loadSettings();
 let files: NoteFile[] = [];
+let folders: Folder[] = [];
 let current: NoteFile | null = null;
 const states = new Map<string, EditorState>(); // ファイルごとの編集状態（undo 履歴を保持）
 const dirty = new Set<string>();
@@ -97,6 +112,8 @@ function openFile(f: NoteFile, focus = true) {
   settings.lastFileId = f.id;
   saveSettings(settings);
   closeOverlaySidebar();
+  expand(parentOf(f));
+  showPath();
   nameInput.value = f.name;
   renderOutline();
   document.title = `${f.name} – Markdown Notes`;
@@ -104,20 +121,18 @@ function openFile(f: NoteFile, focus = true) {
   if (focus) view.focus();
 }
 
-// ---------- ファイル操作 ----------
+// ---------- ファイル・フォルダ操作 ----------
 
-const byName = (a: NoteFile, b: NoteFile) => a.name.localeCompare(b.name, 'ja', { numeric: true });
+/** 新しいファイルを作る場所: 今開いているファイルと同じフォルダ */
+const currentFolder = (): FolderId => (current ? parentOf(current) : null);
 
-function uniqueName(base: string) {
-  const names = new Set(files.map((f) => f.name));
-  if (!names.has(base)) return base;
-  for (let i = 2; ; i++) if (!names.has(`${base} ${i}`)) return `${base} ${i}`;
-}
+const namesIn = (folderId: FolderId) => childFiles(files, folderId).map((f) => f.name);
 
-async function createFile(name = '無題', content = '', editName = true) {
+async function createFile(name = '無題', content = '', editName = true, folderId: FolderId = currentFolder()) {
   const now = Date.now();
-  const f: NoteFile = { id: newId(), name: uniqueName(name), content, createdAt: now, updatedAt: now };
+  const f: NoteFile = { id: newId(), name: uniqueName(namesIn(folderId), name), content, createdAt: now, updatedAt: now, folderId };
   files.push(f);
+  expand(folderId);
   openFile(f, !editName);
   if (editName) {
     nameInput.focus();
@@ -140,18 +155,100 @@ async function renameFile(f: NoteFile, name: string) {
   renderList();
 }
 
+/** 削除などで今のファイルがなくなったときに、別のファイルを開く */
+async function openFallback() {
+  current = null;
+  const next = [...files].sort((a, b) => b.updatedAt - a.updatedAt)[0];
+  if (next) openFile(next);
+  else await createFile('無題', '', false, null);
+}
+
 async function deleteFile(f: NoteFile) {
   if (!confirm(`「${f.name}」を削除しますか？\nこの操作は取り消せません。`)) return;
   await removeFile(f.id);
   files = files.filter((x) => x !== f);
   states.delete(f.id);
   dirty.delete(f.id);
-  if (current === f) {
-    current = null;
-    const next = [...files].sort(byName)[0];
-    if (next) openFile(next);
-    else await createFile('無題', '', false);
-  } else renderList();
+  if (current === f) await openFallback();
+  else renderList();
+}
+
+async function moveFile(f: NoteFile, folderId: FolderId) {
+  if (parentOf(f) === folderId) return;
+  f.folderId = folderId;
+  // 移動先に同じ名前があれば番号を付ける
+  f.name = uniqueName(
+    childFiles(files, folderId)
+      .filter((x) => x !== f)
+      .map((x) => x.name),
+    f.name,
+  );
+  await putFile(f);
+  expand(folderId);
+  if (f === current) showPath();
+  renderList();
+}
+
+async function createFolder(parentId: FolderId) {
+  const folder: Folder = {
+    id: newId(),
+    name: uniqueName(
+      childFolders(folders, parentId).map((x) => x.name),
+      '新しいフォルダ',
+    ),
+    parentId,
+    createdAt: Date.now(),
+  };
+  folders.push(folder);
+  expand(parentId);
+  renderList();
+  startFolderRename(folder);
+  await putFolder(folder);
+}
+
+async function renameFolder(folder: Folder, name: string) {
+  name = name.trim();
+  if (name && name !== folder.name) {
+    folder.name = name;
+    await putFolder(folder);
+    if (current) showPath();
+  }
+  renderList();
+}
+
+async function moveFolder(folder: Folder, parentId: FolderId) {
+  if (folder.parentId === parentId || (parentId && subtree(folders, folder.id).has(parentId))) return;
+  folder.parentId = parentId;
+  folder.name = uniqueName(
+    childFolders(folders, parentId)
+      .filter((x) => x !== folder)
+      .map((x) => x.name),
+    folder.name,
+  );
+  await putFolder(folder);
+  expand(parentId);
+  if (current) showPath();
+  renderList();
+}
+
+async function deleteFolder(folder: Folder) {
+  const ids = subtree(folders, folder.id);
+  const inside = files.filter((f) => f.folderId && ids.has(f.folderId));
+  const msg = inside.length
+    ? `フォルダ「${folder.name}」と、中にある ${inside.length} 個のファイルを削除しますか？\nこの操作は取り消せません。`
+    : `フォルダ「${folder.name}」を削除しますか？`;
+  if (!confirm(msg)) return;
+  await Promise.all([...inside.map((f) => removeFile(f.id)), ...[...ids].map((id) => removeFolder(id))]);
+  for (const f of inside) {
+    states.delete(f.id);
+    dirty.delete(f.id);
+  }
+  files = files.filter((f) => !inside.includes(f));
+  folders = folders.filter((f) => !ids.has(f.id));
+  settings.collapsed = settings.collapsed.filter((id) => !ids.has(id));
+  saveSettings(settings);
+  if (current && inside.includes(current)) await openFallback();
+  else renderList();
 }
 
 function downloadCurrent() {
@@ -164,45 +261,370 @@ function downloadCurrent() {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-async function importFiles(list: FileList) {
+async function importFiles(list: FileList | File[], folderId: FolderId = currentFolder()) {
   let last: NoteFile | null = null;
   for (const file of Array.from(list)) {
+    if (!/\.(md|markdown|txt)$/i.test(file.name) && !/^text\//.test(file.type)) continue;
     const content = await file.text();
     const name = file.name.replace(/\.(md|markdown|txt)$/i, '');
-    last = await createFile(name, content, false);
+    last = await createFile(name, content, false, folderId);
   }
   if (last) openFile(last);
 }
 
-// ---------- サイドバー ----------
+// ---------- サイドバー（フォルダのツリー） ----------
 
 const listEl = $('file-list');
-function renderList() {
-  listEl.innerHTML = '';
-  for (const f of [...files].sort(byName)) {
-    const li = document.createElement('li');
-    li.className = f === current ? 'active' : '';
-    li.title = f.name;
+const isCollapsed = (id: string) => settings.collapsed.includes(id);
+
+function setCollapsed(id: string, closed: boolean) {
+  settings.collapsed = settings.collapsed.filter((x) => x !== id);
+  if (closed) settings.collapsed.push(id);
+  saveSettings(settings);
+}
+
+/** フォルダ（と、その親すべて）を開いた状態にする */
+function expand(id: FolderId) {
+  const ids = new Set(ancestry(folders, id).map((f) => f.id));
+  if (!settings.collapsed.some((x) => ids.has(x))) return;
+  settings.collapsed = settings.collapsed.filter((x) => !ids.has(x));
+  saveSettings(settings);
+}
+
+/** トップバーのファイル名の前に、入っているフォルダを表示する */
+const pathEl = $('file-path');
+function showPath() {
+  const path = current ? folderPath(folders, parentOf(current)) : '';
+  pathEl.textContent = path ? `${path} /` : '';
+  pathEl.title = path;
+}
+
+const INDENT = 14;
+let renamingFolder: string | null = null;
+
+function row(depth: number, kind: 'file' | 'folder', id: string) {
+  const li = document.createElement('li');
+  li.className = kind;
+  li.dataset.kind = kind;
+  li.dataset.id = id;
+  li.draggable = true;
+  li.style.paddingLeft = `${6 + depth * INDENT}px`;
+  return li;
+}
+
+function moreButton(onClick: (btn: HTMLElement) => void) {
+  const b = document.createElement('button');
+  b.className = 'icon-btn more';
+  b.title = 'メニュー';
+  b.innerHTML = icons.more;
+  b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    onClick(b);
+  });
+  return b;
+}
+
+function renderFolderRow(folder: Folder, depth: number) {
+  const open = !isCollapsed(folder.id);
+  const li = row(depth, 'folder', folder.id);
+  if (!open) li.classList.add('collapsed');
+  li.title = folder.name;
+  const chev = document.createElement('span');
+  chev.className = 'chev';
+  chev.innerHTML = icons.chevron;
+  const ic = document.createElement('span');
+  ic.className = 'ic';
+  ic.innerHTML = icons.folder;
+  li.append(chev, ic);
+  if (renamingFolder === folder.id) {
+    const input = document.createElement('input');
+    input.className = 'rename';
+    input.value = folder.name;
+    let done = false;
+    const finish = (save: boolean) => {
+      if (done) return;
+      done = true;
+      renamingFolder = null;
+      if (save) renameFolder(folder, input.value);
+      else renderList();
+    };
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter' && !e.isComposing) finish(true);
+      else if (e.key === 'Escape') finish(false);
+    });
+    input.addEventListener('blur', () => finish(true));
+    input.addEventListener('click', (e) => e.stopPropagation());
+    li.draggable = false;
+    li.append(input);
+    queueMicrotask(() => {
+      input.focus();
+      input.select();
+    });
+  } else {
     const name = document.createElement('span');
     name.className = 'name';
-    name.textContent = f.name;
-    const del = document.createElement('button');
-    del.className = 'icon-btn delete';
-    del.title = '削除';
-    del.innerHTML = icons.trash;
-    del.addEventListener('click', (e) => {
-      e.stopPropagation();
-      deleteFile(f);
-    });
-    li.append(name, del);
-    li.addEventListener('click', () => openFile(f));
-    li.addEventListener('dblclick', () => {
-      nameInput.focus();
-      nameInput.select();
-    });
-    listEl.appendChild(li);
+    name.textContent = folder.name;
+    li.append(name, moreButton((b) => folderMenu(folder, b)));
   }
+  li.addEventListener('click', () => {
+    if (renamingFolder === folder.id) return;
+    setCollapsed(folder.id, open);
+    renderList();
+  });
+  li.addEventListener('dblclick', (e) => {
+    e.preventDefault();
+    startFolderRename(folder);
+  });
+  li.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    folderMenu(folder, e);
+  });
+  listEl.appendChild(li);
+  if (open) renderLevel(folder.id, depth + 1);
 }
+
+function renderFileRow(f: NoteFile, depth: number) {
+  const li = row(depth, 'file', f.id);
+  if (f === current) li.classList.add('active');
+  li.title = f.name;
+  const ic = document.createElement('span');
+  ic.className = 'ic';
+  ic.innerHTML = icons.file;
+  const name = document.createElement('span');
+  name.className = 'name';
+  name.textContent = f.name;
+  li.append(ic, name, moreButton((b) => fileMenu(f, b)));
+  li.addEventListener('click', () => openFile(f));
+  li.addEventListener('dblclick', () => {
+    nameInput.focus();
+    nameInput.select();
+  });
+  li.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    fileMenu(f, e);
+  });
+  listEl.appendChild(li);
+}
+
+function renderLevel(parentId: FolderId, depth: number) {
+  for (const folder of childFolders(folders, parentId)) renderFolderRow(folder, depth);
+  for (const f of childFiles(files, parentId)) renderFileRow(f, depth);
+}
+
+function renderList() {
+  listEl.innerHTML = '';
+  renderLevel(null, 0);
+  listEl.querySelector('li.active')?.scrollIntoView({ block: 'nearest' });
+}
+
+function startFolderRename(folder: Folder) {
+  renamingFolder = folder.id;
+  renderList();
+}
+
+// ---- 右クリック / … メニュー ----
+
+type MenuItem = { label: string; icon: string; run: () => void; danger?: boolean } | 'sep';
+
+function showMenu(items: MenuItem[], at: MouseEvent | HTMLElement) {
+  closePopups();
+  const pop = document.createElement('div');
+  pop.className = 'popup menu';
+  for (const it of items) {
+    if (it === 'sep') {
+      pop.appendChild(document.createElement('hr'));
+      continue;
+    }
+    const b = document.createElement('button');
+    b.className = it.danger ? 'danger' : '';
+    b.innerHTML = `${it.icon}<span></span>`;
+    b.querySelector('span')!.textContent = it.label;
+    b.addEventListener('click', () => {
+      closePopups();
+      it.run();
+    });
+    pop.appendChild(b);
+  }
+  document.body.appendChild(pop);
+  let x: number, y: number;
+  if (at instanceof MouseEvent) {
+    x = at.clientX;
+    y = at.clientY;
+  } else {
+    const r = at.getBoundingClientRect();
+    x = r.left;
+    y = r.bottom + 4;
+  }
+  // 画面からはみ出さないように寄せる
+  const w = pop.offsetWidth;
+  const h = pop.offsetHeight;
+  pop.style.left = `${Math.max(8, Math.min(x, window.innerWidth - w - 8))}px`;
+  pop.style.top = `${Math.max(8, Math.min(y, window.innerHeight - h - 8))}px`;
+}
+
+function folderMenu(folder: Folder, at: MouseEvent | HTMLElement) {
+  showMenu(
+    [
+      { label: '新規ファイル', icon: icons.plus, run: () => createFile('無題', '', true, folder.id) },
+      { label: '新規フォルダ', icon: icons.folderPlus, run: () => createFolder(folder.id) },
+      'sep',
+      { label: '名前を変更', icon: icons.pencil, run: () => startFolderRename(folder) },
+      { label: '移動…', icon: icons.move, run: () => showMovePicker({ kind: 'folder', item: folder }) },
+      'sep',
+      { label: '削除', icon: icons.trash, danger: true, run: () => deleteFolder(folder) },
+    ],
+    at,
+  );
+}
+
+function fileMenu(f: NoteFile, at: MouseEvent | HTMLElement) {
+  showMenu(
+    [
+      {
+        label: '名前を変更',
+        icon: icons.pencil,
+        run: () => {
+          openFile(f, false);
+          nameInput.focus();
+          nameInput.select();
+        },
+      },
+      { label: '移動…', icon: icons.move, run: () => showMovePicker({ kind: 'file', item: f }) },
+      'sep',
+      { label: '削除', icon: icons.trash, danger: true, run: () => deleteFile(f) },
+    ],
+    at,
+  );
+}
+
+function rootMenu(e: MouseEvent) {
+  showMenu(
+    [
+      { label: '新規ファイル', icon: icons.plus, run: () => createFile('無題', '', true, null) },
+      { label: '新規フォルダ', icon: icons.folderPlus, run: () => createFolder(null) },
+    ],
+    e,
+  );
+}
+
+type Movable = { kind: 'file'; item: NoteFile } | { kind: 'folder'; item: Folder };
+
+/** 移動先のフォルダを選ぶ（ドラッグできないタッチ操作でも移動できるように） */
+function showMovePicker(m: Movable) {
+  const el = document.createElement('div');
+  const title = document.createElement('h2');
+  title.textContent = `「${m.item.name}」の移動先`;
+  const ul = document.createElement('ul');
+  ul.className = 'move-list';
+  const here: FolderId = m.kind === 'file' ? parentOf(m.item) : m.item.parentId;
+  const banned = m.kind === 'folder' ? subtree(folders, m.item.id) : new Set<string>();
+  const add = (id: FolderId, label: string, depth: number) => {
+    const li = document.createElement('li');
+    li.innerHTML = `${icons.folder}<span></span>`;
+    li.querySelector('span')!.textContent = id === here ? `${label}（現在の場所）` : label;
+    li.style.paddingLeft = `${10 + depth * INDENT}px`;
+    if (id === here) li.classList.add('current');
+    else
+      li.addEventListener('click', () => {
+        closePopups();
+        if (m.kind === 'file') moveFile(m.item, id);
+        else moveFolder(m.item, id);
+      });
+    ul.appendChild(li);
+  };
+  add(null, 'いちばん上', 0);
+  const walk = (parentId: FolderId, depth: number) => {
+    for (const f of childFolders(folders, parentId)) {
+      if (banned.has(f.id)) continue;
+      add(f.id, f.name, depth);
+      walk(f.id, depth + 1);
+    }
+  };
+  walk(null, 1);
+  el.append(title, ul);
+  modal(el, 'move');
+}
+
+// ---- ドラッグ & ドロップで移動（OS から .md を落とすとそのフォルダに読み込む） ----
+
+let dragging: Movable | null = null;
+
+/** ドロップ先のフォルダ。フォルダ行ならそのフォルダ、ファイル行ならそのファイルがあるフォルダ、余白ならいちばん上 */
+function dropTarget(e: DragEvent): { id: FolderId; el: HTMLElement } {
+  const li = (e.target as HTMLElement).closest<HTMLElement>('#file-list li');
+  if (li?.dataset.kind === 'folder') return { id: li.dataset.id!, el: li };
+  if (li?.dataset.kind === 'file') {
+    const f = files.find((x) => x.id === li.dataset.id);
+    const id = f ? parentOf(f) : null;
+    const el = id ? listEl.querySelector<HTMLElement>(`li.folder[data-id="${id}"]`) : null;
+    return { id, el: el ?? listEl };
+  }
+  return { id: null, el: listEl };
+}
+
+function canDrop(id: FolderId): boolean {
+  if (!dragging) return true; // 外部のファイル
+  if (dragging.kind === 'file') return parentOf(dragging.item) !== id;
+  return dragging.item.parentId !== id && !(id && subtree(folders, dragging.item.id).has(id));
+}
+
+function clearDropMarks() {
+  document.querySelectorAll('.drop-target').forEach((el) => el.classList.remove('drop-target'));
+}
+
+listEl.addEventListener('dragstart', (e) => {
+  const li = (e.target as HTMLElement).closest<HTMLElement>('li');
+  if (!li) return;
+  const id = li.dataset.id;
+  if (li.dataset.kind === 'file') {
+    const item = files.find((f) => f.id === id);
+    if (item) dragging = { kind: 'file', item };
+  } else {
+    const item = folders.find((f) => f.id === id);
+    if (item) dragging = { kind: 'folder', item };
+  }
+  e.dataTransfer!.effectAllowed = 'move';
+  e.dataTransfer!.setData('text/plain', li.title);
+  li.classList.add('dragging');
+});
+listEl.addEventListener('dragend', () => {
+  dragging = null;
+  clearDropMarks();
+  listEl.querySelectorAll('.dragging').forEach((el) => el.classList.remove('dragging'));
+});
+listEl.addEventListener('dragover', (e) => {
+  if (!dragging && !e.dataTransfer?.types.includes('Files')) return;
+  const t = dropTarget(e);
+  clearDropMarks();
+  if (!canDrop(t.id)) {
+    e.dataTransfer!.dropEffect = 'none';
+    return;
+  }
+  e.preventDefault();
+  e.dataTransfer!.dropEffect = dragging ? 'move' : 'copy';
+  t.el.classList.add('drop-target');
+});
+listEl.addEventListener('dragleave', (e) => {
+  if (!listEl.contains(e.relatedTarget as Node)) clearDropMarks();
+});
+listEl.addEventListener('drop', (e) => {
+  e.preventDefault();
+  clearDropMarks();
+  const t = dropTarget(e);
+  const d = dragging;
+  dragging = null;
+  if (d && canDrop(t.id)) {
+    if (d.kind === 'file') moveFile(d.item, t.id);
+    else moveFolder(d.item, t.id);
+  } else if (!d && e.dataTransfer?.files.length) importFiles(e.dataTransfer.files, t.id);
+});
+listEl.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  rootMenu(e);
+});
 
 const narrow = window.matchMedia('(max-width: 720px)');
 function applySidebar() {
@@ -225,7 +647,7 @@ narrow.addEventListener('change', closeOverlaySidebar);
 // 重ねて表示中にサイドバーの外を触ったら閉じる
 document.addEventListener('mousedown', (e) => {
   const t = e.target as HTMLElement;
-  if (document.body.classList.contains('sidebar-open') && !t.closest('#sidebar') && !t.closest('#toggle-sidebar')) closeOverlaySidebar();
+  if (document.body.classList.contains('sidebar-open') && !t.closest('#sidebar, #toggle-sidebar, .popup, .modal-backdrop')) closeOverlaySidebar();
 });
 
 // ---------- アウトライン（右パネル） ----------
@@ -351,6 +773,7 @@ function toggleVim() {
 }
 
 $('new-file').innerHTML = `${icons.plus}<span>新規ファイル</span>`;
+$('new-folder').innerHTML = `${icons.folderPlus}<span>新規フォルダ</span>`;
 $('toggle-sidebar').innerHTML = icons.menu;
 $('insert-table').innerHTML = icons.table;
 $('export-file').innerHTML = icons.download;
@@ -358,6 +781,7 @@ $('show-help').innerHTML = icons.help;
 $('import-file').innerHTML = `${icons.upload}<span>インポート</span>`;
 
 $('new-file').addEventListener('click', () => createFile());
+$('new-folder').addEventListener('click', () => createFolder(currentFolder()));
 $('toggle-sidebar').addEventListener('click', toggleSidebar);
 $('export-file').addEventListener('click', downloadCurrent);
 $('show-help').addEventListener('click', showHelp);
@@ -463,6 +887,8 @@ function showHelp() {
     </table>
     <h2>Vim モード</h2>
     <p>右上の <b>Vim</b> ボタンで切り替えます。基本的なモーション・オペレータ・ビジュアルモード・<code>/</code> 検索・<code>:s</code> 置換に対応しています。<code>:w</code> で保存します。</p>
+    <h2>フォルダ</h2>
+    <p>サイドバーの <b>新規フォルダ</b> で作成します。ファイルやフォルダはドラッグして別のフォルダに移せます。右クリック（または行の <b>…</b>）のメニューから、名前の変更・移動・削除ができます。新しいファイルは今開いているファイルと同じフォルダに作られます。</p>
     <h2>保存について</h2>
     <p>ファイルはこのブラウザの IndexedDB にだけ保存され、サーバーには送信されません。ブラウザのサイトデータを消すとファイルも消えるので、大事なものは <b>ダウンロード</b> ボタンで .md として書き出してください。</p>
   `;
@@ -481,13 +907,18 @@ function showSwitcher() {
   let sel = 0;
   const render = () => {
     const q = input.value.trim().toLowerCase();
-    matches = [...files].sort((a, b) => b.updatedAt - a.updatedAt).filter((f) => f.name.toLowerCase().includes(q));
+    // フォルダ名でも絞り込めるように、「フォルダ / ファイル名」で検索する
+    const pathOf = (f: NoteFile) => folderPath(folders, parentOf(f));
+    matches = [...files]
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .filter((f) => `${pathOf(f)} / ${f.name}`.toLowerCase().includes(q));
     sel = Math.min(sel, Math.max(0, matches.length - 1));
     ul.innerHTML = '';
     matches.forEach((f, i) => {
       const li = document.createElement('li');
-      li.innerHTML = `${icons.file}<span></span>`;
-      li.querySelector('span')!.textContent = f.name;
+      li.innerHTML = `${icons.file}<span class="name"></span><span class="path"></span>`;
+      li.querySelector('.name')!.textContent = f.name;
+      li.querySelector('.path')!.textContent = pathOf(f);
       li.className = i === sel ? 'active' : '';
       li.addEventListener('mousedown', (e) => {
         e.preventDefault();
@@ -580,7 +1011,11 @@ async function init() {
   applyVim();
   requestPersistence();
   try {
-    files = await listFiles();
+    [files, folders] = await Promise.all([listFiles(), listFolders()]);
+    // 親が見つからないもの（途中で消えたなど）はいちばん上に出す
+    const ids = new Set(folders.map((f) => f.id));
+    for (const f of files) if (f.folderId && !ids.has(f.folderId)) f.folderId = null;
+    for (const f of folders) if (f.parentId && !ids.has(f.parentId)) f.parentId = null;
   } catch (e) {
     console.error(e);
     alert('ブラウザのストレージ（IndexedDB）を開けませんでした。プライベートモードなどでは保存できない場合があります。');

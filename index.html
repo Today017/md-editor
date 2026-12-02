@@ -20,7 +20,8 @@
       <aside id="sidebar">
         <ul id="file-list"></ul>
         <div class="sidebar-footer">
-          <button id="new-file" class="text-btn" title="新規ファイル (⌘⌥N / Ctrl+Alt+N)"></button>
+          <button id="new-file" class="text-btn" title="今開いているファイルと同じフォルダに作成 (⌘⌥N / Ctrl+Alt+N)"></button>
+          <button id="new-folder" class="text-btn" title="今開いているファイルと同じ場所にフォルダを作成"></button>
           <button id="import-file" class="text-btn" title=".md ファイルを読み込む"></button>
           <input id="import-input" type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" multiple hidden />
         </div>
@@ -28,6 +29,7 @@
       <main id="main">
         <header id="topbar">
           <button id="toggle-sidebar" class="icon-btn" title="サイドバー (⌘\ / Ctrl+\)"></button>
+          <span id="file-path"></span>
           <input id="file-name" spellcheck="false" autocomplete="off" />
           <span id="status"></span>
           <div class="spacer"></div>

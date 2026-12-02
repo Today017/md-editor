@@ -6,32 +6,50 @@ export interface NoteFile {
   content: string;
   createdAt: number;
   updatedAt: number;
+  /** 入っているフォルダ。null（または未設定）ならいちばん上 */
+  folderId?: string | null;
+}
+
+export interface Folder {
+  id: string;
+  name: string;
+  parentId: string | null;
+  createdAt: number;
 }
 
 const DB_NAME = 'md-editor';
 const STORE = 'files';
+const FOLDERS = 'folders';
+type StoreName = typeof STORE | typeof FOLDERS;
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
 function openDB(): Promise<IDBDatabase> {
   if (!dbPromise) {
     dbPromise = new Promise((resolve, reject) => {
-      const req = indexedDB.open(DB_NAME, 1);
+      // v1: ファイルのみ / v2: フォルダを追加
+      const req = indexedDB.open(DB_NAME, 2);
       req.onupgradeneeded = () => {
-        req.result.createObjectStore(STORE, { keyPath: 'id' });
+        const db = req.result;
+        if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'id' });
+        if (!db.objectStoreNames.contains(FOLDERS)) db.createObjectStore(FOLDERS, { keyPath: 'id' });
       };
-      req.onsuccess = () => resolve(req.result);
+      req.onsuccess = () => {
+        // 別のタブで新しい版の DB が開かれたら閉じて、相手の更新を妨げない
+        req.result.onversionchange = () => req.result.close();
+        resolve(req.result);
+      };
       req.onerror = () => reject(req.error);
     });
   }
   return dbPromise;
 }
 
-async function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+async function run<T>(store: StoreName, mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   const db = await openDB();
   return new Promise((resolve, reject) => {
-    const t = db.transaction(STORE, mode);
-    const req = fn(t.objectStore(STORE));
+    const t = db.transaction(store, mode);
+    const req = fn(t.objectStore(store));
     // 書き込みはトランザクション完了まで待つ
     t.oncomplete = () => resolve(req.result);
     t.onerror = () => reject(t.error);
@@ -39,9 +57,13 @@ async function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRe
   });
 }
 
-export const listFiles = () => run<NoteFile[]>('readonly', (s) => s.getAll());
-export const putFile = (f: NoteFile) => run('readwrite', (s) => s.put(f));
-export const removeFile = (id: string) => run('readwrite', (s) => s.delete(id));
+export const listFiles = () => run<NoteFile[]>(STORE, 'readonly', (s) => s.getAll());
+export const putFile = (f: NoteFile) => run(STORE, 'readwrite', (s) => s.put(f));
+export const removeFile = (id: string) => run(STORE, 'readwrite', (s) => s.delete(id));
+
+export const listFolders = () => run<Folder[]>(FOLDERS, 'readonly', (s) => s.getAll());
+export const putFolder = (f: Folder) => run(FOLDERS, 'readwrite', (s) => s.put(f));
+export const removeFolder = (id: string) => run(FOLDERS, 'readwrite', (s) => s.delete(id));
 
 export function newId(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
@@ -63,10 +85,12 @@ export interface Settings {
   sidebar: boolean;
   outline: boolean;
   lastFileId: string | null;
+  /** 閉じているフォルダの id */
+  collapsed: string[];
 }
 
 const SETTINGS_KEY = 'md-editor:settings';
-const defaults: Settings = { theme: 'auto', vim: false, sidebar: true, outline: true, lastFileId: null };
+const defaults: Settings = { theme: 'auto', vim: false, sidebar: true, outline: true, lastFileId: null, collapsed: [] };
 
 export function loadSettings(): Settings {
   try {

@@ -6,6 +6,7 @@
 - 数式（KaTeX）: `$...$` / `$$ ... $$`
 - 表: クリックで編集、ツールバーで行・列の追加/削除・揃え、Tab / Enter でセル移動、列幅の自動整形
 - 複数ファイルの作成・名前変更・削除・インポート・.md ダウンロード
+- フォルダ分け（入れ子可、ドラッグまたはメニューで移動）
 - Vim キーバインド（任意、`:w` で保存）
 - 保存先はブラウザの IndexedDB のみ。サーバーには何も送らない
 
@@ -35,4 +36,5 @@ npm run build    # dist/ に静的ファイルを出力
 | `src/live-preview.ts` | ライブプレビューの装飾（記号の非表示、ウィジェット） |
 | `src/markdown-math.ts` | 数式を Markdown パーサに追加する拡張 |
 | `src/table.ts` | 表の解析・整形・ツールバー・キー操作 |
+| `src/folders.ts` | フォルダ階層をたどる関数 |
 | `src/storage.ts` | IndexedDB / localStorage |
